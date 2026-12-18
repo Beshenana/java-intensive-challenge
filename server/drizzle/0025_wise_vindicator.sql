@@ -1,0 +1,3 @@
+ALTER TABLE "streak_records" ADD CONSTRAINT "streak_records_current_nonnegative_check" CHECK ("streak_records"."current_streak" >= 0);--> statement-breakpoint
+ALTER TABLE "streak_records" ADD CONSTRAINT "streak_records_longest_nonnegative_check" CHECK ("streak_records"."longest_streak" >= 0);--> statement-breakpoint
+ALTER TABLE "streak_records" ADD CONSTRAINT "streak_records_longest_gte_current_check" CHECK ("streak_records"."longest_streak" >= "streak_records"."current_streak");
