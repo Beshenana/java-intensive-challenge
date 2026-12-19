@@ -45,11 +45,16 @@ export async function registerUser(input: RegisterInput) {
     throw new Error('Unable to create account.')
   }
 
-  // 4. Generate and store the email verification token.
   const verificationToken = await createEmailVerification(newUser.id)
 
-  return {
-    user: newUser,
+if (process.env.NODE_ENV === 'development') {
+  const { sendDevelopmentVerificationEmail } = await import('./dev-mailer.js')
+
+  sendDevelopmentVerificationEmail(
+    newUser.email,
     verificationToken,
-  }
+  )
+}
+
+return { user: newUser }
 }

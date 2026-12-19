@@ -1,15 +1,49 @@
 
 import { Router } from 'express'
+import { getDevelopmentEmails } from './dev-mailer.js'
 
 import {
   registerSchema,
   verifyEmailSchema,
+  loginSchema,
 } from './auth.validation.js'
 
 import { registerUser } from './auth.service.js'
+import { loginUser } from './login.service.js'
 import { verifyEmail } from './email-verification-confirmation.service.js'
 
+import {
+  createSession,
+  getSessionUser,
+  deleteSession,
+} from './session.service.js'
+
 const router = Router()
+
+const SESSION_COOKIE = 'jic_session'
+
+const cookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'lax' as const,
+  path: '/',
+  maxAge: 7 * 24 * 60 * 60 * 1000,
+}
+
+// DEVELOPMENT EMAIL OUTBOX
+router.get('/dev/emails', (_req, res) => {
+  if (process.env.NODE_ENV !== 'development') {
+    return res.status(404).json({
+      success: false,
+      message: 'Not found.',
+    })
+  }
+
+  return res.json({
+    success: true,
+    data: getDevelopmentEmails(),
+  })
+})
 
 // REGISTER
 router.post('/register', async (req, res) => {
@@ -98,6 +132,121 @@ router.post('/verify-email', async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Unable to verify email.',
+    })
+  }
+})
+
+// LOGIN
+router.post('/login', async (req, res) => {
+  const validation = loginSchema.safeParse(req.body)
+
+  if (!validation.success) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid login data.',
+      errors: validation.error.issues.map((issue) => ({
+        field: issue.path.join('.'),
+        message: issue.message,
+      })),
+    })
+  }
+
+  try {
+    const user = await loginUser(validation.data)
+    const session = await createSession(user.id)
+
+    res.cookie(SESSION_COOKIE, session.token, cookieOptions)
+
+    return res.status(200).json({
+      success: true,
+      message: 'Login successful.',
+      data: { user },
+    })
+  } catch (error) {
+    if (error instanceof Error) {
+      const messages: Record<string, number> = {
+        'Invalid email or password.': 401,
+        'Please verify your email before logging in.': 403,
+        'Your account has been suspended.': 403,
+      }
+
+      const status = messages[error.message]
+
+      if (status) {
+        return res.status(status).json({
+          success: false,
+          message: error.message,
+        })
+      }
+    }
+
+    console.error('Login error:', error)
+
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to log in.',
+    })
+  }
+})
+
+// CURRENT USER
+router.get('/me', async (req, res) => {
+  try {
+    const token = req.cookies?.[SESSION_COOKIE] as string | undefined
+
+    if (!token) {
+      return res.status(401).json({
+        success: false,
+        message: 'Not authenticated.',
+      })
+    }
+
+    const user = await getSessionUser(token)
+
+    if (!user) {
+      res.clearCookie(SESSION_COOKIE, cookieOptions)
+
+      return res.status(401).json({
+        success: false,
+        message: 'Session expired or invalid.',
+      })
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: { user },
+    })
+  } catch (error) {
+    console.error('Current user error:', error)
+
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to retrieve current user.',
+    })
+  }
+})
+
+// LOGOUT
+router.post('/logout', async (req, res) => {
+  try {
+    const token = req.cookies?.[SESSION_COOKIE] as string | undefined
+
+    if (token) {
+      await deleteSession(token)
+    }
+
+    res.clearCookie(SESSION_COOKIE, cookieOptions)
+
+    return res.status(200).json({
+      success: true,
+      message: 'Logged out successfully.',
+    })
+  } catch (error) {
+    console.error('Logout error:', error)
+
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to log out.',
     })
   }
 })
