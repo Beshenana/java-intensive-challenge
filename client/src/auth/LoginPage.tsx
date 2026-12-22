@@ -26,8 +26,13 @@ export default function LoginPage() {
     setSubmitting(true)
 
     try {
-      await login(email, password)
-      navigate(destination, { replace: true })
+    const loggedInUser = await login(email, password)
+
+if (loggedInUser.role === 'admin') {
+  navigate('/admin', { replace: true })
+} else {
+  navigate(destination, { replace: true })
+}
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -119,8 +124,17 @@ export default function LoginPage() {
               disabled={submitting}
               className="w-full rounded-xl bg-blue-600 py-3 font-semibold transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-60"
             >
+
               {submitting ? 'Signing in...' : 'Sign in'}
             </button>
+            <div className="flex justify-end">
+  <Link
+    to="/forgot-password"
+    className="text-sm font-medium text-blue-400 hover:text-blue-300"
+  >
+    Forgot password?
+  </Link>
+</div>
           </form>
 
           <p className="mt-7 text-center text-sm text-slate-400">

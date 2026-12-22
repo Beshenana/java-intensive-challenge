@@ -183,6 +183,20 @@
       "when": 1797499695300,
       "tag": "0025_wise_vindicator",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797704454313,
+      "tag": "0026_opposite_maginty",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797706291107,
+      "tag": "0027_parched_johnny_blaze",
+      "breakpoints": true
     }
   ]
 }

@@ -9,7 +9,9 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "curriculum:import": "tsx src/scripts/import-curriculum.ts",
+    "curriculum:verify": "tsx src/scripts/verify-curriculum.ts"
   },
   "keywords": [],
   "author": "",

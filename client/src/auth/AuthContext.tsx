@@ -10,6 +10,7 @@ import {
 
 import { ApiError, apiRequest, type ApiResponse } from '../lib/api'
 
+// Authenticated user information
 export type AuthUser = {
   id: string
   fullName: string
@@ -19,37 +20,45 @@ export type AuthUser = {
   emailVerifiedAt: string | null
 }
 
+// Authentication context type
 type AuthContextType = {
   user: AuthUser | null
   loading: boolean
   isAuthenticated: boolean
   authError: string | null
-  login: (email: string, password: string) => Promise<void>
+
+  login: (email: string, password: string) => Promise<AuthUser>
+
   register: (
     fullName: string,
     email: string,
     password: string,
   ) => Promise<ApiResponse<{ user: AuthUser }>>
+
   verifyEmail: (token: string) => Promise<ApiResponse<{ user: AuthUser }>>
+
+  updateProfile: (fullName: string) => Promise<AuthUser>
+
   logout: () => Promise<void>
   refreshUser: () => Promise<void>
 }
 
+// Create authentication context
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
+// Authentication provider
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [loading, setLoading] = useState(true)
   const [authError, setAuthError] = useState<string | null>(null)
 
-  // Restore the existing session when the application starts.
+  // Restore existing session
   const refreshUser = useCallback(async () => {
     setLoading(true)
     setAuthError(null)
 
     try {
       const response = await apiRequest<{ user: AuthUser }>('/api/auth/me')
-
       setUser(response.data?.user ?? null)
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
@@ -62,6 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  // Check authentication when application starts
   useEffect(() => {
     refreshUser().catch((error: unknown) => {
       setAuthError(
@@ -73,17 +83,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refreshUser])
 
   // Login
-  const login = async (email: string, password: string) => {
+  const login = async (
+    email: string,
+    password: string,
+  ): Promise<AuthUser> => {
     const response = await apiRequest<{ user: AuthUser }>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     })
 
-    setUser(response.data?.user ?? null)
+    const authenticatedUser = response.data?.user
+
+    if (!authenticatedUser) {
+      throw new Error('Login succeeded but no user information was returned.')
+    }
+
+    setUser(authenticatedUser)
     setAuthError(null)
+
+    return authenticatedUser
   }
 
-  // Registration
+  // Register
   const register = async (
     fullName: string,
     email: string,
@@ -95,12 +116,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })
   }
 
-  // Email verification
+  // Verify email
   const verifyEmail = async (token: string) => {
     return apiRequest<{ user: AuthUser }>('/api/auth/verify-email', {
       method: 'POST',
       body: JSON.stringify({ token }),
     })
+  }
+
+  // Update authenticated user's profile
+  const updateProfile = async (fullName: string): Promise<AuthUser> => {
+    const response = await apiRequest<{ user: AuthUser }>(
+      '/api/auth/profile',
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ fullName }),
+      },
+    )
+
+    const updatedUser = response.data?.user
+
+    if (!updatedUser) {
+      throw new Error('Profile update failed. No user information returned.')
+    }
+
+    setUser(updatedUser)
+    setAuthError(null)
+
+    return updatedUser
   }
 
   // Logout
@@ -123,6 +166,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         login,
         register,
         verifyEmail,
+        updateProfile,
         logout,
         refreshUser,
       }}
@@ -132,7 +176,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 }
 
-// Custom hook for accessing authentication.
+// Custom authentication hook
 export function useAuth() {
   const context = useContext(AuthContext)
 

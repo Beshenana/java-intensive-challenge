@@ -1,7 +1,8 @@
-
 import { Router } from 'express'
 import { getDevelopmentEmails } from './dev-mailer.js'
-
+import { eq } from 'drizzle-orm'
+import { db } from '../../db/index.js'
+import { users } from '../../db/schema/users.js'
 import {
   registerSchema,
   verifyEmailSchema,
@@ -222,6 +223,77 @@ router.get('/me', async (req, res) => {
     return res.status(500).json({
       success: false,
       message: 'Unable to retrieve current user.',
+    })
+  }
+})
+
+// UPDATE CURRENT USER PROFILE
+router.patch('/profile', async (req, res) => {
+  try {
+    const token = req.cookies?.[SESSION_COOKIE] as string | undefined
+
+    if (!token) {
+      return res.status(401).json({
+        success: false,
+        message: 'Not authenticated.',
+      })
+    }
+
+    const currentUser = await getSessionUser(token)
+
+    if (!currentUser) {
+      return res.status(401).json({
+        success: false,
+        message: 'Session expired or invalid.',
+      })
+    }
+
+    const fullName =
+      typeof req.body?.fullName === 'string'
+        ? req.body.fullName.trim()
+        : ''
+
+    if (fullName.length < 2 || fullName.length > 150) {
+      return res.status(400).json({
+        success: false,
+        message: 'Full name must contain between 2 and 150 characters.',
+      })
+    }
+
+    const [updatedUser] = await db
+      .update(users)
+      .set({
+        fullName,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, currentUser.id))
+      .returning({
+        id: users.id,
+        fullName: users.fullName,
+        email: users.email,
+        role: users.role,
+        status: users.status,
+        emailVerifiedAt: users.emailVerifiedAt,
+      })
+
+    if (!updatedUser) {
+      return res.status(404).json({
+        success: false,
+        message: 'User account not found.',
+      })
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Profile updated successfully.',
+      data: { user: updatedUser },
+    })
+  } catch (error) {
+    console.error('Profile update error:', error)
+
+    return res.status(500).json({
+      success: false,
+      message: 'Unable to update profile.',
     })
   }
 })
